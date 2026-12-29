@@ -129,7 +129,7 @@ if st.session_state.result:
             st.session_state.messages.append({"role": "user", "content": prompt})
             context = "\n".join(f"{m['role'].title()}: {m['content']}" for m in st.session_state.messages[:-1])[-12_000:]
             try:
-                job = api_json("POST", f"/api/generations/{st.session_state.job_id}/edits", json={"comments": prompt, "conversation_context": context, "api_key": st.session_state.get("openai_key", "")})
+                job = api_json("POST", f"/api/generations/{st.session_state.job_id}/edits", json={"comments": prompt, "conversation_context": context, "author": author, "institute": institute, "api_key": st.session_state.get("openai_key", "")})
                 run_job(job)
                 if "line graph" in prompt.lower() or "line chart" in prompt.lower():
                     slides = (st.session_state.result.get("deck") or {}).get("slides", [])

@@ -69,6 +69,8 @@ python main.py \
   --out out/gemini-revised
 ```
 
+Slide numbers are the ones in `deck.json` (and the run summary): the title page is not counted, so slide 1 is page 2 of the PDF. Only the slides a comment names are changed; a comment that names none applies to the whole deck. Drops ("Drop slide 6"), chart or image removal ("Slide 2: remove the chart"), and new slides ("Add a slide about pricing after slide 4") are handled directly. References and sourced images are kept. If an edit cannot be applied, the command fails instead of writing an unchanged deck.
+
 Comments can also be applied while building a new deck:
 
 ```bash
