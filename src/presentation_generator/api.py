@@ -172,11 +172,8 @@ def _run_edit_job(job_id: str, parent_id: str, request: EditRequest, output_dir:
             result = edit_deck_file(
                 deck_path=str(parent_dir / "deck.json"),
                 outline_path=str(parent_dir / "outline.json"),
-                comments=(
-                    f"Conversation context for interpreting the latest request (do not reapply prior requests):\n"
-                    f"{request.conversation_context.strip()}\n\nLatest requested edit:\n{request.comments}"
-                    if request.conversation_context.strip() else request.comments
-                ), model=request.model,
+                comments=request.comments, model=request.model,
+                conversation_context=request.conversation_context,
                 author=request.author, institute=request.institute,
                 output_dir=str(output_dir), source_material=source_text[:12_000],
             )
