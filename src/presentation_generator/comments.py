@@ -182,6 +182,17 @@ def find_add(text: str) -> int:
     return next((_COUNTS[w] for w in m.group("words").lower().split() if w in _COUNTS), 1)
 
 
+def _bullet_count_hint(text: str, slides: list[SlideContent]) -> str:
+    """Spell out the result of 'drop 2 bullets': the model often removes
+    one of four when left to do the subtraction, even at temperature 0."""
+    m = re.search(rf"{_REMOVE}(?:the\s+)?(?:(?:last|first)\s+)?(\d+|two|three|four|five)\s+(?:[\w-]+\s+)?(?:bullets?|points?)\b", text, re.I)
+    if not m:
+        return ""
+    count = _COUNTS.get(m.group(1).lower()) or int(m.group(1))
+    return "".join(f" (slide {s.number} has {len(s.bullets)} bullets, so return exactly {len(s.bullets) - count})"
+                   for s in slides if 0 < count < len(s.bullets))
+
+
 def _add_topic(text: str) -> str:
     m = re.search(r"\bslides?\s+(?:about|on|for|covering)\s+(.+)", text, re.I)
     return (m.group(1) if m else text).strip(" .")
@@ -431,12 +442,18 @@ def edit_existing(deck: Deck, outline: Outline, comments: list[dict], model: str
             targets |= content
             if re.search(r"\b(?:references?|sources?|citations?|bibliography)\b", text, re.I):
                 targets |= known
+        line += _bullet_count_hint(text, [by_number[x] for x in sorted(named)])
         for_editor.append(line + (" (the removed slide is already gone; do the rest)" if dropped else ""))
 
     # Image attributions are re-added from the slides that still have the image.
     image_refs = {s.image_source.strip() for s in deck.slides if s.image_source}
     slides = [s for s in slides if s.number not in drops]
     llm = get_llm(model) if for_editor or adds else None
+    # Edits follow instructions rather than write, so they run at 0; new slides
+    # keep the default. (The helper backend has no temperature.)
+    editor = llm
+    if "temperature" in getattr(type(llm), "model_fields", {}):
+        editor = llm.model_copy(update={"temperature": 0})
 
     work = [s for s in slides if s.number in targets]
     edited: dict[int, list[SlideContent]] = {}
@@ -446,7 +463,7 @@ def edit_existing(deck: Deck, outline: Outline, comments: list[dict], model: str
         batch = work[start:start + size]
         numbers = {s.number for s in batch}
         result = _edit_batch(
-            llm, batch, [s for s in slides if s.number not in numbers and not _is_references(s)],
+            editor, batch, [s for s in slides if s.number not in numbers and not _is_references(s)],
             "\n".join(for_editor), context, source_material, may_drop, reorder, chart_talk, chart_null_ok)
         # Results go back into the batch's own positions.
         for i, old in enumerate(batch):

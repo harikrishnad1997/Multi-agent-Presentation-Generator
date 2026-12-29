@@ -11,6 +11,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from pydantic import BaseModel
+
 os.environ["PRESENTATION_OPIK"] = "off"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -157,6 +159,32 @@ class EditTest(StubbedModel):
         chart = self.edit("Slide 2: make it a line chart").slides[1].chart
         self.assertEqual((chart.chart_type, chart.source_note), ("line", "Illustrative"))
         self.assertIsNone(self.edit("Slide 1: shorten").slides[0].chart)  # nobody asked for one
+
+    def test_edits_are_deterministic_and_new_slides_are_not(self):
+        class Model(BaseModel):
+            temperature: float = 0.7
+
+        seen = {}
+
+        def chat(llm, system, user):
+            seen[system.split(" presentation")[0]] = llm.temperature
+            return self.chat(llm, system, user)
+
+        with mock.patch.object(c, "get_llm", lambda *a: Model()), mock.patch.object(g, "get_llm", lambda *a: Model()), \
+                mock.patch.object(c, "_chat_json", chat), mock.patch.object(g, "_chat_json", chat):
+            self.edit("Slide 4: drop 2 bullets\nAdd a slide about budgets")
+        self.assertEqual(sorted(seen.values()), [0, 0.7, 0.7])
+        self.assertEqual(seen["You edit slides of a finished"], 0)
+
+    def test_bullet_count_is_spelled_out(self):
+        for text in ("Slide 4: drop 2 bullets", "Remove the last two bullets from slide 4", "Slide 4: remove 2 weak points"):
+            with self.subTest(text):
+                self.edit(text)
+                self.assertIn("slide 4 has 3 bullets, so return exactly 1", self.users[0])
+        for text in ("Slide 4: drop 5 bullets", "Slide 4: shorten the 2 bullets", "Slide 4: drop the last bullet"):
+            with self.subTest(text):
+                self.edit(text)
+                self.assertNotIn("return exactly", self.users[0])
 
     def test_references(self):
         deck = self.edit("Slide 1: shorten")
